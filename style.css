@@ -366,3 +366,8 @@ button:focus-visible, [tabindex="-1"]:focus-visible {
 .card-actions :is(.card-start,.card-continue,.card-repeat):hover, .block-card > .card-start:hover {
   filter: brightness(.96);
 }
+.takeaways { margin-top: 1.65rem; }
+.takeaways h2 { font-size: 1.2rem; margin-bottom: .35rem; }
+.takeaways .error-list { margin-top: .75rem; }
+.takeaways h3 { font-weight: 650; font-size: 1rem; margin: 0; }
+.takeaways .takeaway-example { margin-top: .7rem; font-weight: 600; }

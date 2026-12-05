@@ -164,12 +164,67 @@ function showReady() {
   screen.append(button('Начать контрольную', () => save(startExam(state))));
 }
 
+const takeaways = {
+  test: [
+    ['get-around', 'I finally got around to calling the supplier.', 'У меня наконец дошли руки позвонить поставщику.'],
+    ['hold-off', 'Let’s hold off on ordering the materials.', 'Давайте пока не будем заказывать материалы.'],
+    ['sign-off', 'The client needs to sign off on the final design.', 'Заказчик должен утвердить окончательный дизайн.'],
+  ],
+  travel: [
+    ['travel-3', 'Could we get separate bills for the food?', 'Можно отдельные счета за еду?'],
+    ['travel-8', 'Could you hold my suitcase until this evening?', 'Можете оставить мой чемодан у себя до вечера?'],
+    ['travel-12', 'Could you drop me off at the corner?', 'Можете высадить меня на углу?'],
+  ],
+  help: [
+    ['help-1', 'Could you give me a hand with the table?', 'Можешь помочь мне со столом?'],
+    ['help-3', 'Could you keep an eye on the oven?', 'Можешь присмотреть за духовкой?'],
+    ['help-12', 'Could you get back to me by Friday?', 'Можешь ответить мне к пятнице?'],
+  ],
+  shopping: [
+    ['shopping-3', 'Could you set these shoes aside for me?', 'Можете отложить эти туфли для меня?'],
+    ['shopping-9', 'Could you look up my order by email address?', 'Можете найти мой заказ по адресу электронной почты?'],
+    ['shopping-14', 'The refund should show up tomorrow.', 'Возврат должен отобразиться завтра.'],
+  ],
+  trouble: [
+    ['trouble-3', 'One of the wheels came off on the way home.', 'По дороге домой отвалилось одно из колёс.'],
+    ['trouble-9', 'We ended up at the wrong station.', 'В итоге мы оказались не на той станции.'],
+    ['trouble-17', 'I haven’t heard back from the hotel yet.', 'Я пока не получил ответа от гостиницы.'],
+  ],
+  reactions: [
+    ['reactions-4', 'I’m not sold on the new layout yet.', 'Новая планировка меня пока не убедила.'],
+    ['reactions-9', 'This neighborhood is growing on me.', 'Этот район мне постепенно начинает нравиться.'],
+    ['reactions-15', 'I wouldn’t rule out going by train.', 'Я бы не исключал поездку на поезде.'],
+  ],
+};
+
+function showTakeaways() {
+  const section = element('section', null, 'takeaways');
+  section.append(
+    element('h2', 'Три фразы, которые стоит взять с собой'),
+    element('p', 'Попробуй одну из них в следующем разговоре.', 'context'),
+  );
+  const list = element('ul', null, 'error-list');
+  for (const [id, example, translation] of takeaways[blockId] ?? []) {
+    const phrase = byId[id];
+    const row = element('li');
+    const original = element('h3', phrase.english);
+    original.lang = 'en';
+    const usage = element('p', example, 'takeaway-example');
+    usage.lang = 'en';
+    row.append(original, element('p', phrase.options[phrase.answer][0]), usage, element('p', translation));
+    list.append(row);
+  }
+  section.append(list);
+  screen.append(section);
+}
+
 function showResult() {
   const errors = examErrors(state);
   screen.append(element('p', 'Итог контрольной', 'stage-label'));
   heading(`${phrases.length - errors.length} из ${phrases.length}`);
   if (!errors.length) {
-    screen.append(element('p', 'Контрольная пройдена. Результат сохранён.', 'context'));
+    screen.append(element('p', 'Тема пройдена. Результат сохранён.', 'context'));
+    showTakeaways();
     return;
   }
   screen.append(element('p', 'Повторите фразы, в которых ошиблись. Затем откроется новая контрольная по всей теме.', 'context'));
@@ -190,6 +245,22 @@ function showResult() {
   screen.append(list, button('Повторить ошибки', () => save(repeatErrors(state))));
 }
 
+function revealFeedback(feedback) {
+  feedback.focus({ preventScroll: true });
+  const bottom = feedback.getBoundingClientRect().bottom + 8;
+  const viewportBottom = window.visualViewport?.height ?? window.innerHeight;
+  const overflow = bottom - viewportBottom;
+  if (overflow <= 0) return;
+  const next = screen.querySelector('.next-phrase');
+  const progressBottom = progress.hidden ? 0 : progress.getBoundingClientRect().bottom;
+  const room = next ? next.getBoundingClientRect().top - progressBottom - 8 : overflow;
+  const offset = Math.min(overflow, Math.max(0, room));
+  if (offset > 0) window.scrollBy({
+    top: offset,
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+}
+
 function render(focus = true) {
   workspace.classList.toggle('block-home', !inBlock);
   lessonColumn.append(blockActions);
@@ -206,7 +277,7 @@ function render(focus = true) {
   else showPhrase();
   if (focus) {
     const feedback = screen.querySelector('#feedback');
-    if (feedback) feedback.focus({ preventScroll: true });
+    if (feedback) revealFeedback(feedback);
     else screen.querySelector('h1').focus();
   }
 }
@@ -382,7 +453,12 @@ function runPractice() {
     for (const [index, option] of phrase.options.entries()) {
       const visible = practice.choice === index;
       const note = element('div', null, 'feedback' + (visible ? '' : ' feedback-placeholder'));
-      if (!visible) note.setAttribute('aria-hidden', 'true');
+      if (visible) {
+        note.id = 'feedback';
+        note.tabIndex = -1;
+      } else {
+        note.setAttribute('aria-hidden', 'true');
+      }
       if (index !== phrase.answer) note.append(element('p', 'Точный перевод — ' + phrase.options[phrase.answer][0]));
       note.append(element('p', option[1]));
       slot.append(note);
@@ -390,6 +466,8 @@ function runPractice() {
     screen.append(group, next, slot, favoriteButton(phrase));
   }
   screen.append(button('К выбору блока', () => location.href = './', 'secondary aux-back'));
+  const feedback = screen.querySelector('#feedback');
+  if (feedback) revealFeedback(feedback);
 }
 
 function renderBlocks(focus) {

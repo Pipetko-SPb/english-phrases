@@ -1,7 +1,12 @@
-const storageKey = 'english-phrases:progress:v1:' + new URL('.', import.meta.url).pathname;
+const baseKey = 'english-phrases:progress:v1:' + new URL('.', import.meta.url).pathname;
+const activeBlock = new URLSearchParams(location.search).get('block');
 
-function readProgress() {
-  const serialized = localStorage.getItem(storageKey);
+function storageKey(block) {
+  return block === 'travel' ? baseKey + ':travel' : baseKey;
+}
+
+function readProgress(block) {
+  const serialized = localStorage.getItem(storageKey(block));
   if (serialized === null) return { version: 1, revision: null, profiles: {} };
 
   const saved = JSON.parse(serialized);
@@ -12,12 +17,12 @@ function readProgress() {
   return saved;
 }
 
-export function loadProgress() {
-  return readProgress();
+export function loadProgress(block = activeBlock) {
+  return readProgress(block);
 }
 
 export function saveProgress(pending) {
-  const current = readProgress();
+  const current = readProgress(activeBlock);
   if (current.revision !== pending.revision) {
     const error = new Error('Прогресс изменился в другой вкладке.');
     error.code = 'conflict';
@@ -25,6 +30,6 @@ export function saveProgress(pending) {
   }
 
   const saved = { ...pending, revision: crypto.randomUUID() };
-  localStorage.setItem(storageKey, JSON.stringify(saved));
+  localStorage.setItem(storageKey(activeBlock), JSON.stringify(saved));
   return saved;
 }

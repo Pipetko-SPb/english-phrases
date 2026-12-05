@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Английские фразы</title>
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs?v=2"></script>
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script type="module" src="./app.mjs?v=3"></script>
 </head>
 <body>
   <header class="masthead">
@@ -20,7 +20,11 @@
       <h2 id="progress-heading">Прогресс</h2>
       <p class="progress-total"><strong id="learned">0</strong><span> / <span id="course-size"></span></span></p>
       <p class="progress-caption">фраз освоено</p>
-      <progress id="progress-meter" aria-label="Освоенные фразы" value="0"></progress>
+      <div id="progress-meter" class="course-meter" role="img"></div>
+      <p class="course-rule">Фраза считается освоенной после двух правильных ответов подряд.</p>
+      <p class="course-key"><span class="yellow-dot"></span> Один верный ответ</p>
+      <p class="course-key"><span class="green-dot"></span> Фраза освоена</p>
+      <div id="block-actions"></div>
       <ol class="steps" aria-label="Этапы">
         <li id="study-step">Тренировка</li>
         <li id="exam-step">Контрольная</li>

@@ -1,4 +1,4 @@
-import { phrases, phraseById } from './phrases.mjs?v=2';
+import { phrases, phraseById } from './phrases.mjs?v=3';
 
 export const profileId = 'default';
 const ids = phrases.map(phrase => phrase.id);

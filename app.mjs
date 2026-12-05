@@ -1,9 +1,9 @@
-import { loadProgress, saveProgress } from './browser-progress.mjs?v=2';
-import { phraseById, phrases } from './phrases.mjs?v=2';
+import { loadProgress, saveProgress } from './browser-progress.mjs?v=3';
+import { phraseById, phrases } from './phrases.mjs?v=3';
 import {
   profileId, freshProgress, updateCourseProgress, currentPhrase, learnedCount, optionOrder, chooseAnswer,
   continueStudy, startExam, repeatErrors, examErrors,
-} from './engine.mjs?v=2';
+} from './engine.mjs?v=3';
 
 const screen = document.querySelector('#screen');
 const storage = document.querySelector('#storage');
@@ -13,6 +13,18 @@ let documentState;
 let state;
 let pending;
 let working = false;
+const travel = new URLSearchParams(location.search).get('block') === 'travel';
+let inBlock = travel;
+const workspace = document.querySelector('.workspace');
+const blockActions = document.querySelector('#block-actions');
+blockActions.append(
+  button('К выбору блока', () => { if (travel) location.href = './'; else { inBlock = false; load(); } }, 'secondary'),
+  button('Сбросить прогресс блока', () => {
+    if (confirm('Начать этот блок с нуля? Его ответы и результат контрольной будут сброшены.')) {
+      save(freshProgress());
+    }
+  }, 'reset-block'),
+);
 
 function element(tag, text, className) {
   const part = document.createElement(tag);
@@ -52,8 +64,10 @@ function updateProgress() {
   const count = learnedCount(state);
   document.querySelector('#learned').textContent = count;
   const progressMeter = document.getElementById('progress-meter');
-  progressMeter.max = phrases.length;
-  progressMeter.value = count;
+  const first = Object.values(state.stats).filter(item => item.streak === 1).length;
+  progressMeter.style.setProperty('--mastered', count / phrases.length * 100 + '%');
+  progressMeter.style.setProperty('--answered', (count + first) / phrases.length * 100 + '%');
+  progressMeter.setAttribute('aria-label', 'Освоено: ' + count + ', один верный ответ: ' + first + ', всего: ' + phrases.length);
   document.getElementById('course-size').textContent = phrases.length;
   const currentStep = ['study', 'ready'].includes(state.stage) ? 'study-step' : 'exam-step';
   for (const id of ['study-step', 'exam-step']) {
@@ -145,6 +159,11 @@ function showResult() {
 }
 
 function render(focus = true) {
+  workspace.classList.toggle('block-home', !inBlock);
+  if (!inBlock) {
+    renderBlocks(focus);
+    return;
+  }
   updateProgress();
   screen.replaceChildren();
   screen.setAttribute('aria-busy', 'false');
@@ -211,6 +230,49 @@ async function commit() {
   } finally {
     working = false;
   }
+}
+
+function renderBlocks(focus) {
+  progress.hidden = true;
+  screen.replaceChildren();
+  screen.setAttribute('aria-busy', 'false');
+  heading('Выбери блок');
+  const grid = element('div', null, 'block-grid');
+  const complete = state.stage === 'result' && examErrors(state).length === 0;
+  const started = state.stage !== 'study' || state.review || state.examAttempts
+    || Object.values(state.stats).some(item => item.streak || item.studyErrors || item.examErrors);
+  const card = element('article', null, 'block-card');
+  card.append(
+    element('h2', 'Тестовый блок'),
+    element('p', complete ? 'Завершён' : started ? 'В процессе' : 'Не начат', 'block-status'),
+    element('p', 'Освоено ' + learnedCount(state) + ' из ' + phrases.length),
+    button(complete ? 'Посмотреть результат' : started ? 'Продолжить' : 'Начать', () => {
+      inBlock = true;
+      load();
+    }),
+  );
+  grid.append(card);
+  let tripProgress;
+  try {
+    tripProgress = loadProgress('travel').profiles[profileId];
+  } catch {}
+  const tripLearned = Object.values(tripProgress?.stats ?? {}).filter(item => item.streak === 2).length;
+  const tripDone = tripProgress?.stage === 'result' && tripLearned === 17;
+  const tripStarted = tripProgress && (tripProgress.stage !== 'study' || tripProgress.review || tripProgress.examAttempts
+    || Object.values(tripProgress.stats).some(item => item.streak || item.studyErrors || item.examErrors));
+  const trip = element('article', null, 'block-card');
+  trip.append(
+    element('h2', 'Путешествие'),
+    element('p', tripDone ? 'Завершён' : tripStarted ? 'В процессе' : 'Не начат', 'block-status'),
+    element('p', 'Освоено ' + tripLearned + ' из 17'),
+    button(tripDone ? 'Посмотреть результат' : tripStarted ? 'Продолжить' : 'Начать', () => location.href = '?block=travel'),
+  );
+  grid.append(trip);
+  const empty = element('article', null, 'block-card empty-block');
+  empty.append(element('h2', 'Блок 3'), element('p', 'Пока нет фраз'));
+  grid.append(empty);
+  screen.append(grid);
+  if (focus) screen.querySelector('h1').focus();
 }
 
 load(false);

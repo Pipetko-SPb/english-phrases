@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light">
   <title>Английские фразы</title>
   <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
 </head>
 <body>
   <header class="masthead">
@@ -18,9 +18,9 @@
   <main class="page-width workspace">
     <aside class="progress" aria-labelledby="progress-heading" hidden>
       <h2 id="progress-heading">Прогресс</h2>
-      <p class="progress-total"><strong id="learned">0</strong><span> / 12</span></p>
+      <p class="progress-total"><strong id="learned">0</strong><span> / <span id="course-size"></span></span></p>
       <p class="progress-caption">фраз освоено</p>
-      <progress id="progress-meter" aria-label="Освоенные фразы" max="12" value="0"></progress>
+      <progress id="progress-meter" aria-label="Освоенные фразы" value="0"></progress>
       <ol class="steps" aria-label="Этапы">
         <li id="study-step">Тренировка</li>
         <li id="exam-step">Контрольная</li>

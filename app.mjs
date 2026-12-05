@@ -1,9 +1,9 @@
-import { loadProgress, saveProgress } from './browser-progress.mjs';
-import { phraseById, phrases } from './phrases.mjs';
+import { loadProgress, saveProgress } from './browser-progress.mjs?v=2';
+import { phraseById, phrases } from './phrases.mjs?v=2';
 import {
-  profileId, freshProgress, currentPhrase, learnedCount, optionOrder, chooseAnswer,
+  profileId, freshProgress, updateCourseProgress, currentPhrase, learnedCount, optionOrder, chooseAnswer,
   continueStudy, startExam, repeatErrors, examErrors,
-} from './engine.mjs';
+} from './engine.mjs?v=2';
 
 const screen = document.querySelector('#screen');
 const storage = document.querySelector('#storage');
@@ -51,7 +51,10 @@ function updateProgress() {
   progress.hidden = false;
   const count = learnedCount(state);
   document.querySelector('#learned').textContent = count;
-  document.querySelector('#progress-meter').value = count;
+  const progressMeter = document.getElementById('progress-meter');
+  progressMeter.max = phrases.length;
+  progressMeter.value = count;
+  document.getElementById('course-size').textContent = phrases.length;
   const currentStep = ['study', 'ready'].includes(state.stage) ? 'study-step' : 'exam-step';
   for (const id of ['study-step', 'exam-step']) {
     const item = document.getElementById(id);
@@ -110,7 +113,7 @@ function showPhrase() {
 
 function showReady() {
   screen.append(element('p', 'Контрольная', 'stage-label'));
-  heading('Все 12 фраз освоены');
+  heading(`Все ${phrases.length} фраз освоены`);
   screen.append(element('p', 'В контрольной каждая фраза встретится один раз. Балл и разбор появятся после последнего ответа.', 'context'));
   screen.append(button('Начать контрольную', () => save(startExam(state))));
 }
@@ -151,11 +154,6 @@ function render(focus = true) {
   if (focus) (screen.querySelector('#feedback') ?? screen.querySelector('h1')).focus();
 }
 
-function isKnownProfile(profile) {
-  return Object.keys(profile.stats).length === phrases.length
-    && phrases.every(phrase => Object.prototype.hasOwnProperty.call(profile.stats, phrase.id));
-}
-
 async function load(focus = true) {
   if (working) return;
   working = true;
@@ -163,9 +161,11 @@ async function load(focus = true) {
   screen.setAttribute('aria-busy', 'true');
   try {
     const saved = loadProgress();
-    const profile = saved.profiles[profileId] ?? freshProgress();
-    if (!isKnownProfile(profile)) throw new Error('В сохранённом курсе другой набор фраз.');
-    documentState = saved;
+    const previous = saved.profiles[profileId];
+    const profile = previous ? updateCourseProgress(previous) : freshProgress();
+    documentState = previous && previous !== profile
+      ? saveProgress({ ...saved, profiles: { ...saved.profiles, [profileId]: profile } })
+      : saved;
     state = profile;
     pending = null;
     render(focus);

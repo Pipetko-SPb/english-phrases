@@ -1,4 +1,4 @@
-import { phrases, phraseById } from './phrases.mjs';
+import { phrases, phraseById } from './phrases.mjs?v=2';
 
 export const profileId = 'default';
 const ids = phrases.map(phrase => phrase.id);
@@ -13,6 +13,25 @@ export function freshProgress() {
     exam: null,
     examAttempts: 0,
   };
+}
+
+export function updateCourseProgress(previous) {
+  const savedIds = Object.keys(previous.stats);
+  if (savedIds.length === ids.length && ids.every(id => Object.hasOwn(previous.stats, id))) {
+    return previous;
+  }
+
+  const next = freshProgress();
+  for (const id of ids) {
+    if (Object.hasOwn(previous.stats, id)) next.stats[id] = previous.stats[id];
+  }
+
+  const unlearned = ids.filter(id => next.stats[id].streak < 2);
+  const queued = new Set(previous.queue.filter(id => unlearned.includes(id)));
+  next.queue = [...queued, ...unlearned.filter(id => !queued.has(id))];
+  next.stage = next.queue.length ? 'study' : 'ready';
+  next.examAttempts = previous.examAttempts;
+  return next;
 }
 
 export function currentPhrase(state) {

@@ -1,9 +1,11 @@
+import { phraseInExam } from './exam-context.mjs?v=3.12';
+import { nextReviewAt } from './review-schedule.mjs?v=3.12';
 import { loadProgress, saveProgress, resetBlockProgress } from './browser-progress.mjs?v=3.7';
-import { phraseById, phrases, blocks, allPhrases, byId } from './phrases.mjs?v=3';
+import { phraseById, phrases, blocks, allPhrases, byId } from './phrases.mjs?v=3.14';
 import {
   profileId, freshProgress, updateCourseProgress, currentPhrase, learnedCount, chooseAnswer,
   continueStudy, startExam, repeatErrors, examErrors, shuffle, shuffleStudyQueue,
-} from './engine.mjs?v=3.6';
+} from './engine.mjs?v=3.14';
 
 const screen = document.querySelector('#screen');
 const storage = document.querySelector('#storage');
@@ -18,7 +20,10 @@ const blockId = params.get('block') ?? 'test';
 const mode = params.get('mode');
 let inBlock = params.has('block');
 let enteringBlock = inBlock;
-const favoriteKey = 'english-phrases:favorites:' + new URL('.', location.href).pathname;
+const localNamespace = new URL('.', location.href).pathname;
+const favoriteKey = 'english-phrases:favorites:' + localNamespace;
+const randomKey = 'english-phrases:random:' + localNamespace;
+const reviewKey = 'english-phrases:review:' + localNamespace;
 let showingOrder;
 let practice;
 
@@ -86,8 +91,9 @@ function updateProgress() {
 }
 
 function showPhrase() {
-  const phrase = currentPhrase(state);
   const exam = state.stage === 'exam';
+  const basePhrase = currentPhrase(state);
+  const phrase = phraseInExam(basePhrase, takeaways[blockId] ?? [], exam && state.exam.newContexts);
   const review = state.review;
   const label = exam ? `Контрольная · ${state.exam.answers.length + 1} из ${phrases.length}`
     : state.warmup ? 'Тренировка · разминка' : `Тренировка · ${phrase.topic.toLowerCase()}`;
@@ -106,8 +112,11 @@ function showPhrase() {
       const next = chooseAnswer(state, choice);
       if (next === state) return;
       const mistake = choice !== phrase.answer && !state.warmup;
-      const lastMistakes = mistake ? { ...state.lastMistakes, [phrase.id]: choice } : state.lastMistakes;
-      save({ ...next, ...(lastMistakes ? { lastMistakes } : {}), answerOrder: order });
+      const inNewContext = exam && phrase !== basePhrase;
+      const mistakeRecord = inNewContext ? { choice, newContext: true } : choice;
+      const lastMistakes = mistake ? { ...state.lastMistakes, [phrase.id]: mistakeRecord } : state.lastMistakes;
+      const completed = next.stage === 'result' && examErrors(next).length === 0;
+      save({ ...next, ...(lastMistakes ? { lastMistakes } : {}), ...(completed ? { completedAt: Date.now() } : {}), answerOrder: order });
     }, 'option');
     option.append(element('span', ['А', 'Б', 'В'][position], 'option-index'));
     option.append(element('span', phrase.options[choice][0]));
@@ -161,7 +170,10 @@ function showReady() {
   screen.append(element('p', 'Контрольная', 'stage-label'));
   heading(`Все ${phrases.length} фраз освоены`);
   screen.append(element('p', 'В контрольной каждая фраза встретится один раз. Балл и разбор появятся после последнего ответа.', 'context'));
-  screen.append(button('Начать контрольную', () => save(startExam(state))));
+  screen.append(button('Начать контрольную', () => {
+    const next = startExam(state);
+    save({ ...next, exam: { ...next.exam, newContexts: true } });
+  }));
 }
 
 const takeaways = {
@@ -230,7 +242,7 @@ function showResult() {
   screen.append(element('p', 'Повторите фразы, в которых ошиблись. Затем откроется новая контрольная по всей теме.', 'context'));
   const list = element('ul', null, 'error-list');
   for (const { id, choice } of errors) {
-    const phrase = phraseById[id];
+    const phrase = phraseInExam(phraseById[id], takeaways[blockId] ?? [], state.exam.newContexts);
     const item = element('li');
     const title = element('h2', phrase.english);
     title.lang = 'en';
@@ -397,12 +409,13 @@ function showSavedList() {
   finishAuxiliary(favorites ? 'Избранные фразы' : 'Мои ошибки · ' + blocks[blockId].title);
   if (!rows.length) screen.append(element('p', favorites ? 'Здесь появятся сохранённые фразы.' : 'Здесь будут ошибки из новых попыток.', 'context'));
   const list = element('ul', null, 'error-list');
-  for (const [id, choice] of rows) {
-    const phrase = byId[id];
+  for (const [id, record] of rows) {
+    const choice = record?.choice ?? record;
+    const phrase = phraseInExam(byId[id], takeaways[blockId] ?? [], record?.newContext);
     const row = element('li');
     row.append(element('h2', phrase.english));
     if (choice !== null) row.append(element('p', 'Ваш ответ — ' + phrase.options[choice][0]));
-    row.append(element('p', 'Точный перевод — ' + phrase.options[phrase.answer][0]), element('p', phrase.options[phrase.answer][1]));
+    row.append(element('p', 'Точный перевод — ' + phrase.options[phrase.answer][0]), element('p', phrase.options[choice ?? phrase.answer][1]));
     if (favorites) {
       const remove = button('Убрать из избранного', () => {
         const saved = readFavorites();
@@ -414,27 +427,104 @@ function showSavedList() {
     }
     list.append(row);
   }
-  screen.append(list, button('К выбору блока', () => location.href = './', 'secondary'));
+  screen.append(list);
+  if (!favorites && rows.length) {
+    screen.append(button('Потренировать эти фразы', () => openMode('mistakes', blockId)));
+  }
+  screen.append(button('К выбору блока', () => location.href = './', 'secondary aux-back'));
+}
+
+function readLocal(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocal(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    showStorage('Браузер не смог сохранить результат.');
+  }
+}
+
+function resumeRandom() {
+  const saved = readLocal(randomKey, null);
+  if (!saved || !Array.isArray(saved.ids) || saved.ids.length !== 17
+    || new Set(saved.ids).size !== 17 || saved.ids.some(id => !byId[id])
+    || !Number.isInteger(saved.index) || saved.index < 0 || saved.index >= 17
+    || !Array.isArray(saved.order) || saved.order.length !== 3
+    || new Set(saved.order).size !== 3 || saved.order.some(choice => ![0, 1, 2].includes(choice))
+    || ![null, 0, 1, 2].includes(saved.choice)
+    || !Number.isInteger(saved.correct) || saved.correct < 0 || saved.correct > saved.index + 1) return null;
+  return { ...saved, items: saved.ids.map(id => byId[id]) };
+}
+
+function saveRandom() {
+  const { items, ...position } = practice;
+  writeLocal(randomKey, { ...position, ids: items.map(item => item.id) });
+}
+
+function collectDueReviews() {
+  const log = readLocal(reviewKey, {});
+  const now = Date.now();
+  const due = [];
+  let changed = false;
+  for (const [id, block] of Object.entries(blocks)) {
+    const profile = loadProgress(id).profiles[profileId];
+    if (profile?.stage !== 'result' || !block.phrases.every(phrase => profile.stats[phrase.id]?.streak === 2)) continue;
+    if (!profile.completedAt && !log[id]?.firstSeenAt) {
+      log[id] = { ...log[id], firstSeenAt: now };
+      changed = true;
+    }
+    const next = nextReviewAt(log[id], profile.completedAt);
+    if (next !== null && next <= now) due.push(id);
+  }
+  if (changed) writeLocal(reviewKey, log);
+  return due;
+}
+
+function recordReview(id) {
+  const log = readLocal(reviewKey, {});
+  writeLocal(reviewKey, { ...log, [id]: { ...log[id], lastReviewedAt: Date.now() } });
 }
 
 function runPractice() {
   const random = mode === 'random';
-  const stored = random ? null : loadProgress(blockId).profiles[profileId];
-  const pool = random ? allPhrases : (blocks[blockId]?.phrases ?? []).filter(phrase => stored?.stats[phrase.id]?.streak === 2);
-  practice ??= { items: shuffle(pool).slice(0, random ? 17 : 5), index: 0, correct: 0, choice: null, order: shuffle([0, 1, 2]) };
+  const mistakes = mode === 'mistakes';
+  const scheduled = mode === 'scheduled';
+  const title = random ? 'Случайные 17 фраз' : mistakes ? 'Тренировка по ошибкам' : scheduled ? 'Пора повторить' : 'Быстрое повторение';
+  if (!practice && random && params.get('new') !== '1') practice = resumeRandom();
+  if (!practice) {
+    const saved = random ? null : loadProgress(blockId).profiles[profileId];
+    const topicPhrases = blocks[blockId]?.phrases ?? [];
+    const pool = random ? allPhrases : mistakes
+      ? topicPhrases.filter(phrase => Object.hasOwn(saved?.lastMistakes ?? {}, phrase.id))
+        .map(phrase => phraseInExam(phrase, takeaways[blockId] ?? [], saved.lastMistakes[phrase.id]?.newContext))
+      : topicPhrases.filter(phrase => saved?.stats[phrase.id]?.streak === 2);
+    practice = { items: shuffle(pool).slice(0, random || mistakes ? 17 : 5),
+      index: 0, correct: 0, choice: null, order: shuffle([0, 1, 2]) };
+    if (random) {
+      saveRandom();
+      if (params.get('new') === '1') history.replaceState(null, '', '?mode=random');
+    }
+  }
   const phrase = practice.items[practice.index];
-  finishAuxiliary(phrase?.english ?? (random ? 'Случайные 17 фраз' : 'Быстрое повторение'));
+  finishAuxiliary(phrase?.english ?? title);
   if (!phrase) {
-    screen.append(element('p', practice.items.length ? 'Верно: ' + practice.correct + ' из ' + practice.items.length : 'Сначала освой несколько фраз в этой теме.', 'context'));
-    if (practice.items.length) screen.append(button('Ещё раз', () => { practice = null; runPractice(); }));
+    screen.append(element('p', practice.items.length ? 'Верно: ' + practice.correct + ' из ' + practice.items.length : (mistakes ? 'В этой теме пока нет сохранённых ошибок.' : 'Сначала освой несколько фраз в этой теме.'), 'context'));
+    if (practice.items.length) screen.append(button('Ещё раз', () => { if (random) location.href = '?mode=random&new=1'; else { practice = null; runPractice(); } }));
   } else {
-    screen.prepend(element('p', (random ? 'Случайные фразы' : 'Быстрое повторение') + ' · ' + (practice.index + 1) + ' из ' + practice.items.length, 'stage-label'));
+    screen.prepend(element('p', title + ' · ' + (practice.index + 1) + ' из ' + practice.items.length, 'stage-label'));
     if (phrase.context) screen.append(element('p', phrase.context, 'context'));
     const group = element('div', null, 'options');
     for (const index of practice.order) {
       const answer = button(phrase.options[index][0], () => {
         practice.choice = index;
         practice.correct += Number(index === phrase.answer);
+        if (random) saveRandom();
         runPractice();
       }, 'option');
       answer.disabled = practice.choice !== null;
@@ -446,6 +536,8 @@ function runPractice() {
       practice.index++;
       practice.choice = null;
       practice.order = shuffle([0, 1, 2]);
+      if (random) saveRandom();
+      if (scheduled && practice.index === practice.items.length) recordReview(blockId);
       runPractice();
     }, 'primary next-phrase');
     next.disabled = practice.choice === null;
@@ -468,6 +560,26 @@ function runPractice() {
   screen.append(button('К выбору блока', () => location.href = './', 'secondary aux-back'));
   const feedback = screen.querySelector('#feedback');
   if (feedback) revealFeedback(feedback);
+  else screen.querySelector('h1').focus({ preventScroll: true });
+}
+
+function confirmNewSelection() {
+  const dialog = element('dialog', null, 'selection-dialog');
+  const prompt = element('p', 'Начать новую подборку вместо текущей?');
+  prompt.id = 'selection-prompt';
+  dialog.setAttribute('aria-labelledby', prompt.id);
+  const actions = element('div', null, 'selection-actions');
+  const cancel = button('Отмена', () => dialog.close(), 'secondary');
+  const confirmSelection = button('Начать', () => {
+    dialog.close();
+    location.href = '?mode=random&new=1';
+  });
+  actions.append(cancel, confirmSelection);
+  dialog.append(prompt, actions);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  cancel.focus();
 }
 
 function renderBlocks(focus) {
@@ -475,8 +587,28 @@ function renderBlocks(focus) {
   screen.append(button('Избранные фразы', () => openMode('favorites'), 'secondary favorite-action'));
   const grid = element('div', null, 'block-grid');
   const randomCard = element('article', null, 'block-card');
-  randomCard.append(element('h2', 'Случайные 17 фраз'), element('p', 'Из всех тем'), button('Начать', () => openMode('random'), 'primary card-start'));
+  randomCard.append(element('h2', 'Случайные 17 фраз'), element('p', 'Из всех тем'));
+  const randomSaved = resumeRandom();
+  const randomActions = element('div', null, 'card-actions');
+  if (randomSaved) {
+    randomCard.append(element('p', 'Задание ' + (randomSaved.index + 1) + ' из 17'));
+    randomActions.append(button('Продолжить', () => openMode('random'), 'primary card-continue'));
+  }
+  randomActions.append(button(randomSaved ? 'Новая подборка' : 'Начать', () => {
+    if (randomSaved) confirmNewSelection();
+    else location.href = '?mode=random&new=1';
+  }, randomSaved ? 'secondary' : 'primary card-start'));
+  randomCard.append(randomActions);
   grid.append(randomCard);
+  const due = collectDueReviews();
+  if (due.length) {
+    const reminder = element('article', null, 'block-card');
+    reminder.append(element('h2', 'Пора повторить'));
+    for (const id of due) {
+      reminder.append(button(blocks[id].title + ' · 5 фраз', () => openMode('scheduled', id), 'secondary'));
+    }
+    grid.append(reminder);
+  }
   for (const [id, block] of Object.entries(blocks)) {
     const blockProgress = loadProgress(id);
     const saved = blockProgress.profiles[profileId];
@@ -505,7 +637,9 @@ function renderBlocks(focus) {
       actions.append(button(started ? 'Продолжить' : 'Начать', enter,
         started ? 'primary card-continue' : 'primary card-start'));
     }
-    actions.append(button('Мои ошибки', () => openMode('errors', id), 'secondary'));
+    if (started && !complete) {
+      actions.append(button('Мои ошибки', () => openMode('errors', id), 'secondary'));
+    }
     if (count) actions.append(button('Быстрое повторение', () => openMode('quick', id), 'secondary'));
     const result = 'Освоено ' + count + ' из ' + block.phrases.length;
     card.append(element('h2', block.title), element('p', complete ? 'Завершён' : started ? 'В процессе' : 'Не начат', 'block-status'),
@@ -516,6 +650,6 @@ function renderBlocks(focus) {
   if (focus) screen.querySelector('h1').focus();
 }
 
-if (mode === 'random' || mode === 'quick') runPractice();
+if (mode === 'random' || mode === 'quick' || mode === 'mistakes' || mode === 'scheduled') runPractice();
 else if (mode === 'favorites' || mode === 'errors') showSavedList();
 else load(false);

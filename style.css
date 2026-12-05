@@ -371,3 +371,15 @@ button:focus-visible, [tabindex="-1"]:focus-visible {
 .takeaways .error-list { margin-top: .75rem; }
 .takeaways h3 { font-weight: 650; font-size: 1rem; margin: 0; }
 .takeaways .takeaway-example { margin-top: .7rem; font-weight: 600; }
+.selection-dialog {
+  width: min(27rem, calc(100% - 2rem));
+  padding: 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: .85rem;
+  background: var(--paper);
+  color: inherit;
+}
+.selection-dialog::backdrop { background: #202b255e; }
+.selection-dialog p { margin: 0 0 1rem; font-weight: 650; }
+.selection-actions { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: flex-end; }
+.selection-actions button { min-height: 44px; margin: 0; }

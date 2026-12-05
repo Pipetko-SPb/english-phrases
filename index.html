@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Английские фразы</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="page-width">
+      <span class="brand-mark" aria-hidden="true">Aa</span>
+      <span>Английские фразы</span>
+    </div>
+  </header>
+  <main class="page-width workspace">
+    <aside class="progress" aria-labelledby="progress-heading" hidden>
+      <h2 id="progress-heading">Прогресс</h2>
+      <p class="progress-total"><strong id="learned">0</strong><span> / 12</span></p>
+      <p class="progress-caption">фраз освоено</p>
+      <progress id="progress-meter" aria-label="Освоенные фразы" max="12" value="0"></progress>
+      <ol class="steps" aria-label="Этапы">
+        <li id="study-step">Тренировка</li>
+        <li id="exam-step">Контрольная</li>
+      </ol>
+    </aside>
+    <div class="lesson-column">
+      <section id="screen" class="lesson" aria-labelledby="screen-title" aria-busy="true">
+        <h1 id="screen-title" tabindex="-1">Загружаем прогресс…</h1>
+      </section>
+      <div id="storage" class="storage" role="status" aria-live="polite"></div>
+    </div>
+  </main>
+</body>
+</html>

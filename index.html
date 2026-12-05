@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Английские фразы</title>
-  <link rel="stylesheet" href="./style.css?v=3">
-  <script type="module" src="./app.mjs?v=3"></script>
+  <link rel="stylesheet" href="./style.css?v=3.7">
+  <script type="module" src="./app.mjs?v=3.7"></script>
 </head>
 <body>
   <header class="masthead">
     <div class="page-width">
       <span class="brand-mark" aria-hidden="true">Aa</span>
-      <span>Английские фразы</span>
+      <span>Английские фразы</span><small class="version" aria-label="Версия b.3.7">b.3.7</small>
     </div>
   </header>
   <main class="page-width workspace">
@@ -21,10 +21,10 @@
       <p class="progress-total"><strong id="learned">0</strong><span> / <span id="course-size"></span></span></p>
       <p class="progress-caption">фраз освоено</p>
       <div id="progress-meter" class="course-meter" role="img"></div>
-      <p class="course-rule">Фраза считается освоенной после двух правильных ответов подряд.</p>
+      <p class="course-rule">Освоение — два верных ответа подряд.</p><div class="course-legend">
       <p class="course-key"><span class="yellow-dot"></span> Один верный ответ</p>
-      <p class="course-key"><span class="green-dot"></span> Фраза освоена</p>
-      <div id="block-actions"></div>
+      <p class="course-key"><span class="green-dot"></span> Освоена</p>
+      </div>
       <ol class="steps" aria-label="Этапы">
         <li id="study-step">Тренировка</li>
         <li id="exam-step">Контрольная</li>
@@ -34,6 +34,7 @@
       <section id="screen" class="lesson" aria-labelledby="screen-title" aria-busy="true">
         <h1 id="screen-title" tabindex="-1">Загружаем прогресс…</h1>
       </section>
+      <div id="block-actions" hidden></div>
       <div id="storage" class="storage" role="status" aria-live="polite"></div>
     </div>
   </main>

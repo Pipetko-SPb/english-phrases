@@ -110,3 +110,26 @@ export function examErrors(state) {
     .map((id, index) => ({ id, choice: state.exam.answers[index] }))
     .filter(({ id, choice }) => phraseById[id].answer !== choice);
 }
+
+export function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+export function shuffleStudyQueue(state) {
+  if (state.stage !== 'study' || state.queue.length < 2) return state;
+
+  const queue = shuffle(state.queue);
+  if (queue.every((id, index) => id === state.queue[index])) {
+    [queue[0], queue[1]] = [queue[1], queue[0]];
+  }
+  // Keep the just-reviewed phrase behind another question.
+  if (!state.warmup && queue[0] === state.review?.id) {
+    queue.push(queue.shift());
+  }
+  return { ...state, queue };
+}
